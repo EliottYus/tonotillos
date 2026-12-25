@@ -1,0 +1,1 @@
+Pon aqui abajo_0.png, arriba_0.png, izquierda_0.png, derecha_0.png, etc.

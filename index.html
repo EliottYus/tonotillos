@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>navi</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px;
+         touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  canvas { width:min(100vw, 80vh); aspect-ratio:4/3; image-rendering:pixelated; }
+  #mandos { width:min(94vw,480px); display:flex; justify-content:space-between; align-items:center; }
+  #pad { display:grid; grid-template:repeat(3,56px) / repeat(3,56px); }
+  button { background:#222; color:#fff; border:2px solid #fff; border-radius:10px; font-size:24px; touch-action:none; }
+  #a { width:84px; height:84px; border-radius:50%; }
+  @media (orientation:landscape) {
+    canvas { width:min(60vw, 130vh); }
+    #mandos { position:fixed; bottom:8px; left:8px; right:8px; width:auto; pointer-events:none; }
+    button { pointer-events:auto; opacity:.75; }
+  }
+</style>
+</head>
+<body>
+<canvas id="juego" width="320" height="240"></canvas>
+<div id="mandos">
+  <div id="pad">
+    <button data-k="up"    style="grid-area:1/2">▲</button>
+    <button data-k="left"  style="grid-area:2/1">◀</button>
+    <button data-k="right" style="grid-area:2/3">▶</button>
+    <button data-k="down"  style="grid-area:3/2">▼</button>
+  </div>
+  <button id="a">A</button>
+</div>
+<script>
+// ========= TEXTOS =========
+// x, y = pies del personaje en mapa.png
+const PERSONAJES = [
+  // Fercho (Waterfall)
+  { x:864, y:74, voz:"Fercho.wav", textos:[
+    "* ¡Hey! Qué bueno verte por aqui amiguito.",
+    "* (Saludas a Fercho con la mano.)",
+    "* ¿Y esa carita? Te ves muy bien hoy, eh wapo 7w7.",
+    "* (Te sonrojas un poquito.)",
+    "* Ya, ya. Ven, quédate un rato a charlar.",
+    "* para fer: fuiste la primera persona que conocí de todos.",
+    "* Tu buena vibra y tus ocurrencias me alegran mucho.",
+    "* Te considero un muy buen amigo de corazon ferchito querido." ,
+    "* ¡¡Feliz Navidad, Fercho!!",
+    "* Gracias por leer esto"] },
+
+  // Zucaritas (Hotland)
+  { x:1219, y:150, voz:"Zuka.wav", textos:[
+    "* Buenas. Hace calor aquí, ¿no? Toma un respiro.",
+    "* (Te sientas a su lado.)",
+    "* No paso mucho por aqui con ustedes, pero me acuerdo cuando puedo.",
+    "* Si necesitas contar algo, te escucho.",
+    "* (Sientes que puedes confiar en él.)",
+    "* Para zuka: no te conozco mucho la vrd, pero sé que eres buena persona.",
+    "* Sé que podría confiarte algo y me caes bastante bien.",
+    "* ¡Feliz Navidad para ti y los tuyos, Zucaritas!",
+    "* Gracias por leer esto"] },
+
+  // Mora (Snowdin)
+  { x:199, y:572, voz:"Mora.wav", textos:[
+    "* ¡Holaaa! Llegaste justo a tiempo chat, estoy apunto de hacer strimsito.",
+    "* (Miras a todos lados buscando la cámara.)",
+    "* Saluda chat. Hoy sí juego como pro... creo jaja.",
+    "* (Te ríes antes de que haga algo.)",
+    "* ¡Oye! Todavía no hago ninguna de mis proesas.",
+    "* para mora: eres un buen amigo, siempre con alegría y entusiasmo.",
+    "* Tus streams me hacen reír y juegas... decentemente xddd.",
+    "* Me caes súper bien. ¡Feliz Navidad, Mora!",
+    "* soy fan", 
+    "* Gracias por leer esto"] },
+
+  // Glitz (Ruinas)
+  { x:234, y:852, voz:"Glitz.wav", textos:[
+    "* ¡Hola, causa! ¿Qué fue? ¿Tú por estos cerros?",
+    "* (Te sorprendes al verlo.)",
+    "* Tranqui, pe. Acá estoy, de vecino nomás.",
+    "* Todo tranqui aqui no? ¡Qué chévere!",
+    "* (asientes muy feliz.)",
+    "* para Glitz: no nos conocemos tanto, pero eres muy buena gente che.",
+    "* Es divertido hablar y jugar contigo. Me caes súper bien.",
+    "* Pásala bonito en familia o con amigos. ¡Feliz Navidad, Glitz!", 
+    "* Gracias por leer esto"] },
+
+  // Jose Juan (Core)
+  { x:1675, y:550, voz:"Jose.wav", textos:[
+    "* ¡Mira quién llegó wawawa! Siéntate, que hay chismesillo.",
+    "* (Te acercas de inmediato.)",
+    "* Ah, y tenia alguito para ti pero no se donde lo deje...",
+    "* (Esperas con calma.)",
+    "* No se donde lo deje, ya ni modo. mañana lo busco que debe estar por ahi",
+    "* para josesito: yo contigo puedo reírme y hablar horas y horas.",
+    "* Eres amable, de confianza y se captan varias referencias a muchas cosas xd.",
+    "* es muy gracioso estar diciendo tonterias a tan altas horas la vrd",
+    "* Gracias por tanto. para mi, tu eres mi mejor amigo.",
+    "* ¡Feliz Navidad, Josesillo!!!!" ,
+    "* Gracias por leer esto :D"] },
+
+  // Tecito (New Home)
+  { x:1643, y:852, voz:"Teci.wav", textos:[
+    "* Vaya, vaya. ¿como es que llegaste aqui amiwito?",
+    "*Te quedas sin palabras.*",
+    "* No te preocupes, no muerdo. Tengo una idea muy interesante, ¿te apuntas?",
+    "*Aceptas sin preguntar.*",
+    "* para la teciyo: teci teci teci....",
+    "* eres una personita muy confiable y la paso genial contigo.",
+    "* Me gusta tu honestidad, tu calma y hasta tus burlas a ratos.",
+    "* Como se siente que estas ahi apesar de todo.",
+    "* te aprecio mucho mi amiwita tonota",
+    "* ¡Feliz Navidad, Tecito!" ,
+    "* Gracias por leer esto"] }
+];
+
+// ========= SALAS: rectángulos =========
+// salidas: [rectángulo, x de llegada, y de llegada]
+const SALAS = [
+  { vista:[620,380,660,500], musica:"centro.wav", // centro
+    suelo:[[660,462,580,398],[620,578,60,50],[1220,578,60,50],[620,716,60,50],[1220,716,60,50],[806,442,28,30],[1066,442,28,30]],
+    salidas:[ [[806,442,28,6],760,236], [[1066,442,28,6],1040,236],
+              [[620,578,6,50],480,575], [[620,716,6,50],480,848],
+              [[1274,578,6,50],1420,548], [[1274,716,6,50],1420,848] ] },
+  { vista:[600,20,320,240], musica:"waterfall.wav", // Waterfall
+    suelo:[[620,164,198,76],[620,200,298,40],[859,100,22,110],[826,40,90,74],[742,230,36,30], [640,118,60,50],[640,82,180,40]],
+    salidas:[ [[742,254,36,6],820,478] ] },
+  { vista:[980,20,320,240], musica:"hotland.wav", // Hotland
+    suelo:[[1023,104,34,156],[1023,104,124,48],[1140,104,136,110]],
+    salidas:[ [[1023,254,34,6],1080,478] ] },
+  { vista:[180,420,320,240], musica:"snowdin.wav", // Snowdin
+    suelo:[[182,500,120,158],[456,500,44,158],[294,558,170,22]],
+    muros:[[242,502,36,36],[242,602,36,56]],
+    salidas:[ [[494,558,6,40],640,608] ] },
+  { vista:[180,700,320,240], musica:"ruinas.wav", // Ruinas
+    suelo:[[200,784,82,136],[200,824,300,36],[319,784,23,136],[379,784,23,136],[439,802,41,118]],
+    salidas:[ [[494,824,6,36],640,745] ] },
+  { vista:[1400,420,320,240], musica:"core.wav", // Core
+    suelo:[[1400,524,224,34],[1622,504,76,96]],
+    salidas:[ [[1400,524,6,34],1260,608] ] },
+  { vista:[1400,700,320,240], musica:"newhome.wav",// última sala
+    suelo:[[1420,784,280,136],[1400,824,30,36]],
+    salidas:[ [[1400,824,6,36],1260,745] ] }
+];
+
+// ========= MOTOR =========
+const c = document.getElementById("juego"), g = c.getContext("2d");
+g.imageSmoothingEnabled = false;
+function imagen(src) { const i = new Image(); i.src = src; return i; }
+const mapa = imagen("mapa.png");
+const CUADROS = { down:4, up:4, left:2, right:2 };
+const NOMBRE = { down:"abajo", up:"arriba", left:"izquierda", right:"derecha" };
+const sprites = {};
+for (const d in CUADROS)
+  sprites[d] = Array.from({length:CUADROS[d]}, (_, i) => imagen(`frisk/${NOMBRE[d]}_${i}.png`));
+
+const yo = { x:950, y:700, dir:"down", paso:0 };
+const teclas = {};
+let sala = SALAS[0], dialogo = null, caja = 0, letras = 0;
+
+let negro = 1, destino = null;   // negro: 0 = se ve todo, 1 = pantalla negra
+const toca = (a, b) => a[0] < b[0]+b[2] && a[0]+a[2] > b[0] && a[1] < b[1]+b[3] && a[1]+a[3] > b[1];
+const pies = (x, y) => [x-7, y-8, 14, 8];
+
+function libre(x, y) {
+  const p = pies(x, y);
+  const enSuelo = [[x-7,y-8],[x+7,y-8],[x-7,y],[x+7,y]].every(([px,py]) =>
+    sala.suelo.some(([a,b,w,h]) => px >= a && px <= a+w && py >= b && py <= b+h));
+  return enSuelo && !(sala.muros || []).some(m => toca(p, m))
+                 && !PERSONAJES.some(n => toca(p, pies(n.x, n.y)));
+}
+const cercano = () => PERSONAJES.find(n => Math.hypot(n.x - yo.x, n.y - yo.y) < 30);
+const audio = new (window.AudioContext || window.webkitAudioContext)();
+const voces = {};
+let voz = null;
+function cargar(nombre) {
+  fetch("voces/" + nombre).then(r => r.arrayBuffer())
+    .then(d => audio.decodeAudioData(d)).then(b => voces[nombre] = b).catch(() => {});
+}
+cargar("frisk.wav");
+for (const p of PERSONAJES) if (p.voz) cargar(p.voz);
+
+// el celular solo permite sonido después de tocar la pantalla
+for (const ev of ["touchend", "click", "keydown"]) addEventListener(ev, () => audio.resume());
+
+function sonar() {
+  let s;
+  if (voces[voz]) { s = audio.createBufferSource(); s.buffer = voces[voz]; s.connect(audio.destination); s.start(); return; }
+  s = audio.createOscillator();              // pitido si no hay archivo
+  const v = audio.createGain(); v.gain.value = 0.04;
+  s.type = "square"; s.frequency.value = 220;
+  s.connect(v); v.connect(audio.destination);
+  s.start(); s.stop(audio.currentTime + 0.04);
+}
+
+function accion() {
+  if (!dialogo) { const n = cercano(); if (n) { dialogo = n.textos; voz = n.voz; caja = 0; letras = 0; } return; }
+  if (letras < dialogo[caja].length) { letras = dialogo[caja].length; return; }
+  letras = 0;
+  if (++caja >= dialogo.length) dialogo = null;
+}
+
+const musica = new Audio();
+musica.loop = true;
+musica.volume = 0.4;
+let pista = null;
+
+function ponerMusica() {
+  if (!sala.musica) { musica.pause(); return; }
+  if (pista !== sala.musica) { pista = sala.musica; musica.src = "musica/" + pista; }
+  musica.play().catch(() => {});
+}
+
+// empieza con el primer toque, porque el celular no deja que suene sola
+for (const ev of ["touchend", "click", "keydown"]) addEventListener(ev, ponerMusica);
+
+function actualizar() {
+    if (destino) {                       // oscureciendo
+    negro = Math.min(1, negro + 0.05);
+    if (negro === 1) {
+      yo.x = destino[1]; yo.y = destino[2];
+      sala = SALAS.find((
+        {vista:[a,b,w,h]}) => yo.x >= a && yo.x < a+w && yo.y >= b && yo.y < b+h);
+            ponerMusica();
+      destino = null;
+    }
+    return;                            // Frisk no se mueve mientras tanto
+  }
+  negro = Math.max(0, negro - 0.05);   // aclarando
+  if (dialogo) {
+    const texto = dialogo[caja], antes = Math.floor(letras);
+    letras = Math.min(letras + 0.5, texto.length);
+    const n = Math.floor(letras);
+        if (n > antes && texto[n-1] !== " ") {
+            const esFrisk = texto.startsWith("* (") || !texto.startsWith("* ");   // sus acciones van como "*Saludas...*"
+            const delPersonaje = voz;
+         if (esFrisk) voz = "frisk.wav";
+      sonar();
+      voz = delPersonaje;
+    }
+    return;
+  }
+  const dx = !!teclas.right - !!teclas.left, dy = !!teclas.down - !!teclas.up;
+  if (dx) yo.dir = dx > 0 ? "right" : "left";
+  if (dy) yo.dir = dy > 0 ? "down" : "up";
+  if (dx && libre(yo.x + dx*2, yo.y)) yo.x += dx*2;
+  if (dy && libre(yo.x, yo.y + dy*2)) yo.y += dy*2;
+  yo.paso = dx || dy ? yo.paso + 1 : 0;
+  const s = sala.salidas.find(([r]) => toca(pies(yo.x, yo.y), r));
+    if (s) destino = s;
+}
+
+function dibujar() {
+  const [a,b,w,h] = sala.vista;
+  const camX = Math.round(Math.max(a, Math.min(yo.x - 160, a + w - 320)));
+  const camY = Math.round(Math.max(b, Math.min(yo.y - 130, b + h - 240)));
+  g.fillStyle = "#000"; g.fillRect(0, 0, 320, 240);
+  if (mapa.complete && mapa.naturalWidth) g.drawImage(mapa, camX, camY, 320, 240, 0, 0, 320, 240);
+
+  const img = sprites[yo.dir][Math.floor(yo.paso / 8) % CUADROS[yo.dir]];
+  const sx = yo.x - camX, sy = yo.y - camY;
+  if (img.complete && img.naturalWidth)
+    g.drawImage(img, Math.round(sx - img.naturalWidth/2), sy - img.naturalHeight);
+  else { g.fillStyle = "#e33"; g.fillRect(sx - 9, sy - 28, 18, 28); }  // sin sprite aún
+
+  g.fillStyle = `rgba(0,0,0,${negro})`;
+  g.fillRect(0, 0, 320, 240);
+  g.font = "18px VT323, monospace"; g.fillStyle = "#fff";
+  if (!dialogo) { if (cercano()) g.fillText("Toca A", sx - 22, sy - 36); return; }
+  g.fillStyle = "#000"; g.fillRect(10, 160, 300, 72);
+  g.strokeStyle = "#fff"; g.lineWidth = 3; g.strokeRect(10, 160, 300, 72);
+  g.fillStyle = "#fff";
+  let linea = "", y = 182;
+  for (const palabra of dialogo[caja].slice(0, Math.floor(letras)).split(" ")) {
+    if (g.measureText(linea + palabra).width > 278) { g.fillText(linea, 20, y); linea = ""; y += 18; }
+    linea += palabra + " ";
+  }
+  g.fillText(linea, 20, y);
+}
+
+// ========= CONTROLES =========
+for (const boton of document.querySelectorAll("[data-k]")) {
+  const poner = v => e => { e.preventDefault(); teclas[boton.dataset.k] = v; };
+  boton.addEventListener("pointerdown", poner(true));
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) boton.addEventListener(ev, poner(false));
+}
+document.getElementById("a").addEventListener("pointerdown", e => { e.preventDefault(); accion(); });
+addEventListener("contextmenu", e => e.preventDefault());
+addEventListener("keydown", e => {   // para probar en PC
+  if (e.key.startsWith("Arrow")) teclas[e.key.slice(5).toLowerCase()] = true;
+  if ((e.key === "z" || e.key === "Enter") && !e.repeat) accion();
+});
+addEventListener("keyup", e => { if (e.key.startsWith("Arrow")) teclas[e.key.slice(5).toLowerCase()] = false; });
+
+let antes = performance.now(), resto = 0;
+function bucle(ahora) {
+  resto += Math.min(ahora - antes, 100); antes = ahora;
+  while (resto >= 1000/60) { actualizar(); resto -= 1000/60; }
+  dibujar();
+  requestAnimationFrame(bucle);
+}
+requestAnimationFrame(bucle);
+</script>
+</body>
+</html>
